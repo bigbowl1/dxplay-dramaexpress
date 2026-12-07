@@ -151,7 +151,7 @@
     id: 'org.dxsrc.jsm.dramaexpress',
     name: 'DramaExpress',
     description: 'DramaExpress 英文短剧（31 个分类、搜索、m3u8/mp4 直连播放）',
-    version: '1.0.0',
+    version: '1.0.1',
     protocol: 'catalog@1',
 
     async init(input) {
@@ -183,19 +183,32 @@
       const page = Math.max(1, Number(input && input.page) || 1);
       const keyword = normalize(input && input.keyword);
       if (!keyword || page > 1) return {page, pageCount: page, items: []};
-      const html = await request(BASE + '/search?query=' + encodeURIComponent(keyword));
-      // 结果是 SSR 胶囊链接：<a class="...rounded-full..." title="名称" href="/series/slug">
+      // 站点真实搜索参数是 q（不是 query）；query= 会返回默认推荐页，搜什么都是同一批剧
+      const html = await request(BASE + '/search?q=' + encodeURIComponent(keyword));
+      // 结果为 SSR 卡片：<article ...><a aria-label="标题" href="/series/slug"><img ... srcSet="封面">
+      // 必须限定在 <article> 内：页面前部还有大量推荐剧链接，直接抓所有 /series/ 会抓到推荐剧
       const items = [];
       const seen = {};
-      const re = /<a\b[^>]*href="\/series\/([\w-]+)"[^>]*>([\s\S]*?)<\/a>/g;
-      let match;
-      while ((match = re.exec(html)) !== null) {
-        const id = match[1];
+      const articleRe = /<article\b[^>]*>([\s\S]*?)<\/article>/g;
+      let article;
+      while ((article = articleRe.exec(html)) !== null) {
+        const block = article[1];
+        const link = /<a\b[^>]*href="\/series\/([\w-]+)"[^>]*>/.exec(block);
+        if (!link) continue;
+        const id = link[1];
         if (seen[id]) continue;
         seen[id] = true;
-        const titleMatch = /title="([^"]*)"/.exec(match[0]);
-        const name = normalize(titleMatch ? titleMatch[1] : htmlText(match[2])) || id;
-        items.push({id, sourceKey, name});
+        const tag = link[0];
+        const label = /aria-label="([^"]*)"/.exec(tag) || /title="([^"]*)"/.exec(tag);
+        const img = /<img\b[^>]*?\bsrcSet="([^"]*)"/.exec(block)
+          || /<img\b[^>]*?\bsrc="([^"]*)"/.exec(block);
+        let poster = '';
+        if (img) {
+          const first = img[1].split(',')[0].trim().split(/\s+/)[0];
+          if (/^https?:/.test(first)) poster = first;
+        }
+        const name = normalize(label ? label[1].replace(/&#x27;/g, "'").replace(/&amp;/g, '&') : id) || id;
+        items.push({id, sourceKey, name, ...(poster ? {poster} : {})});
       }
       return {page, pageCount: page, items};
     },
