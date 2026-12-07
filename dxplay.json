@@ -1,0 +1,15 @@
+{
+  "name": "DXPlay · DramaExpress",
+  "sites": [
+    {
+      "key": "dramaexpress",
+      "name": "DramaExpress",
+      "type": 3,
+      "api": "./dramaexpress.js",
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 0
+    }
+  ]
+}
