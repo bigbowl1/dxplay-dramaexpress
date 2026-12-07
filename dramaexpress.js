@@ -88,7 +88,8 @@
     'Accept-Language': 'en-US,en;q=0.9',
   }, extra || {});
 
-  const request = async (url, options) => {
+  // 站点部分路由偶发超时/抖动，失败时自动重试（最多 3 次），避免直接报 runtime.script-failed
+  const requestOnce = async (url, options) => {
     const response = await dxplay.fetch(Object.assign({
       url,
       method: 'GET',
@@ -98,6 +99,17 @@
       throw new Error('dramaexpress.http-' + response.status);
     }
     return text(response.body);
+  };
+  const request = async (url, options) => {
+    let lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        return await requestOnce(url, options);
+      } catch (_error) {
+        lastError = _error;
+      }
+    }
+    throw lastError || new Error('dramaexpress.request-failed');
   };
 
   const requestJson = async (url, options) => {
@@ -178,7 +190,7 @@
     id: 'org.dxsrc.jsm.dramaexpress',
     name: 'DramaExpress',
     description: 'DramaExpress 英文短剧（31 个分类、搜索、m3u8/mp4 直连播放）',
-    version: '1.0.2',
+    version: '1.0.3',
     protocol: 'catalog@1',
 
     async init(input) {

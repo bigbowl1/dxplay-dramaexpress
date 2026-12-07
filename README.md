@@ -5,7 +5,7 @@
 - 站点：https://dramaexpress.net
 - 插件协议：`catalog@1`（DXPlay 官方社区插件格式）
 - 插件 ID：`org.dxsrc.jsm.dramaexpress`
-- 版本：1.0.2（修复封面：白名单 CDN 封面改走站点图片代理，并还原 URL 中的 `&amp;` 转义）
+- 版本：1.0.3（封面修复 + 请求失败自动重试 3 次，缓解站点偶发超时导致的 `runtime.script-failed`）
 - 内容：31 个分类剧库 + 关键词搜索 + 在线播放（m3u8 / mp4 直连）
 - 站点含 `BL & LGBTQ+` 分类，可根据需要在 DXPlay 中隐藏该分类；插件本身不额外索取任何权限。
 
@@ -118,6 +118,7 @@ Harem & Polyamory / System / BL & LGBTQ+
 | 导入后源不显示 / 报「脚本加载失败」 | 检查 `.js` 的直链是否能在浏览器打开；确认返回的是纯文本 JS，不是 HTML 登录页 |
 | 报 `dramaexpress.source-key-missing` | 配置里的 `key` 不是 `dramaexpress`，改成一致 |
 | 报 `dramaexpress.gcm-unavailable` | DXPlay 版本过旧，不支持 `aesGcmDecrypt`，升级 App |
+| 报 `runtime.script-failed` / 详情页打不开 | 多为站点本身抖动（首页能开但搜索/系列页超时）。v1.0.3 起请求失败会自动重试 3 次；若仍失败说明站点当时确实不可用，稍后再试即可 |
 | 分类/搜索空白、报 `http-403` | 站点 Cloudflare 拦截。插件已带浏览器 UA，若仍被拦，多为出口 IP 被风控，换网络（4G / 非代理）后重试 |
 | 报 `json-invalid` | 站点临时返回维护页或验证页，稍后重试 |
 | 有剧集列表但点播放报 `no-play-url` | 播放 API 需要 `Referer`，已内置；若仍失败多为该集源站临时无片，换一集试试 |
