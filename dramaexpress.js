@@ -15,6 +15,33 @@
     + '(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36';
   const STREAM_KEY_BASE64 = 'QC6Ir2trghxRAyyyWZEOEFR4GgLhnfQ4A19I3QBlQkc=';
 
+  // 站点 Next.js 图片代理（/_next/image）允许的远程域名。
+  // 这些域名的封面改由站点服务器取图再转发，可绕开手机到部分 CDN 连不通的问题。
+  // 实测 200 image/* 的域名；不在名单内的域名走代理会返回 400，故保持直连。
+  const IMAGE_PROXY_HOSTS = [
+    'static-v10.mydramawave.com',
+    'awscover.netshort.com',
+    'akamai-static.shorttv.live',
+    'cdnts.kalostv.com',
+    'assets.stardusttv.cc',
+    'moreshort-image.allstarcluster.com',
+    's.shortswave.com',
+    'acf.goodshort.com',
+    'video-cdn3.cdreader.com',
+  ];
+  const coverUrl = url => {
+    // 页面里封面 URL 常带 HTML 转义（&amp; 等），先还原，否则带签名的参数会失效
+    const value = text(url).replace(/&amp;/g, '&').replace(/&#x26;/g, '&').replace(/&#38;/g, '&');
+    if (!/^https?:\/\//i.test(value)) return '';
+    try {
+      const host = new URL(value).hostname.toLowerCase();
+      if (IMAGE_PROXY_HOSTS.indexOf(host) >= 0) {
+        return BASE + '/_next/image?url=' + encodeURIComponent(value) + '&w=640&q=75';
+      }
+    } catch (_error) { /* 解析失败则原样返回 */ }
+    return value;
+  };
+
   const CATEGORIES = [
     ['popular', 'Most Watched'],
     ['trending', 'Trending Now'],
@@ -102,7 +129,7 @@
             id,
             sourceKey,
             name: normalize(entry.name || id),
-            ...(/^https?:/.test(text(entry.image)) ? {poster: text(entry.image)} : {}),
+            ...(/^https?:/.test(text(entry.image)) ? {poster: coverUrl(entry.image) || text(entry.image)} : {}),
           });
         }
       }
@@ -151,7 +178,7 @@
     id: 'org.dxsrc.jsm.dramaexpress',
     name: 'DramaExpress',
     description: 'DramaExpress 英文短剧（31 个分类、搜索、m3u8/mp4 直连播放）',
-    version: '1.0.1',
+    version: '1.0.2',
     protocol: 'catalog@1',
 
     async init(input) {
@@ -205,7 +232,7 @@
         let poster = '';
         if (img) {
           const first = img[1].split(',')[0].trim().split(/\s+/)[0];
-          if (/^https?:/.test(first)) poster = first;
+          if (/^https?:/.test(first)) poster = coverUrl(first) || first;
         }
         const name = normalize(label ? label[1].replace(/&#x27;/g, "'").replace(/&amp;/g, '&') : id) || id;
         items.push({id, sourceKey, name, ...(poster ? {poster} : {})});
@@ -232,7 +259,7 @@
           if (!node || node['@type'] !== 'TVSeries') continue;
           name = normalize(node.name || name);
           description = normalize(node.description || description);
-          poster = /^https?:/.test(text(node.image)) ? text(node.image) : poster;
+          poster = /^https?:/.test(text(node.image)) ? (coverUrl(node.image) || text(node.image)) : poster;
           if (Array.isArray(node.genre) && node.genre.length) genre = node.genre.join(' / ');
           break;
         }
