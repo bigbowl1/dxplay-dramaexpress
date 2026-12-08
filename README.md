@@ -1,112 +1,114 @@
-# DramaExpress 短剧插件 —— DXPlay 使用说明书
+# DramaTip 短剧插件 —— DXPlay 使用说明书
 
-一个用于 **DXPlay**（iOS / iPadOS / Apple TV / Mac，App Store 可下载）的短剧站源插件，把 <https://dramaexpress.net> 的英文短剧接入 DXPlay。
+一个用于 **DXPlay**（iOS / iPadOS / Apple TV / Mac，App Store 可下载）的短剧站源插件，把 <https://dramatip.net> 的英文短剧接入 DXPlay。
 
-- 站点：https://dramaexpress.net
+- 站点：https://dramatip.net
 - 插件协议：`catalog@1`（DXPlay 官方社区插件格式）
-- 插件 ID：`org.dxsrc.jsm.dramaexpress`
-- 版本：1.0.3（封面修复 + 请求失败自动重试 3 次，缓解站点偶发超时导致的 `runtime.script-failed`）
-- 内容：31 个分类剧库 + 关键词搜索 + 在线播放（m3u8 / mp4 直连）
-- 站点含 `BL & LGBTQ+` 分类，可根据需要在 DXPlay 中隐藏该分类；插件本身不额外索取任何权限。
+- 插件 ID：`org.dxsrc.jsm.dramatip`
+- 版本：1.0.0
+- 内容：31 个分类剧库 + 关键词搜索 + 在线播放（m3u8 直连）
+- 站点含 `BL & LGBTQ` 分类，可根据需要在 DXPlay 中隐藏该分类；插件本身不额外索取任何权限。
+
+## 为什么用这个（替代 DramaExpress）
+
+DramaExpress 站点近期间歇性抽风（首页能开、内页频繁超时），DXPlay 请求超时比浏览器短，导致经常报 `Request timed out`。**DramaTip 与 DramaExpress 是同一批短剧片源（MyDramaWave 体系），内容库基本相同，但站点稳定得多**——实测各路由均 200 且响应快（0.4–2 秒）。
 
 ---
 
-## 一、工作原理（先读懂，排障会容易很多）
+## 一、工作原理
 
 ```
-分类 / 搜索 / 详情  ──HTTP──> dramaexpress.net 页面（JSON-LD + SSR 数据）
-播放                ──HTTP──> /api/episode-source/{bookId}/{serial}?lang=en
-                              ↓ 返回 descriptor.chain[0].enc（Base64 AES-GCM 密文）
-                              ↓ 用内置固定密钥解密（前 12 字节是 nonce）
-                              ↓ 得到 m3u8 / mp4 直链 → DXPlay 直接播放
+分类 / 搜索 / 详情  ──HTTP──> dramatip.net 页面（JSON-LD + <article> 卡片）
+播放                ──HTTP──> GET /series/<slug>/episode-N 页面
+                              ↓ 从 SSR 数据提取 "enc":"<base64>"（AES-GCM 密文，前12字节 nonce）
+                              ↓ 用内置固定密钥解密得到 m3u8 直链
+                              ↓ DXPlay 直接播放
 ```
-
-关键点：
 
 | 事项 | 说明 |
 |---|---|
-| 站点防护 | Cloudflare。插件统一带浏览器 UA，**Go/curl 默认 UA 会被 403**，这是本插件最重要的兼容点 |
-| 播放鉴权 | API 需带 `Referer` 指向分集页，否则返回 `{"error":"forbidden"}` |
-| 播放地址 | 解密后是 `video-v6.mydramawave.com` 的 m3u8 或 `ns-aws-cdn.netshort.com` 的 mp4，**无鉴权、可直接播** |
-| 两种源 | 同一站不同剧集来自不同片源（MyDramaWave / NetShort），插件已全部兼容 |
-| 分类 | 站点实际上只有英文内容，按 31 个 genre 分类组织 |
+| 站点防护 | Cloudflare。插件统一带浏览器 UA，**Go/curl 默认 UA 会被 403** |
+| 播放地址 | 从分集页面 SSR 数据提取并解密，无需额外鉴权 API，直连可播 |
+| 字幕轨 | 解密结果里的 `.srt` 字幕已自动过滤，只保留视频源 |
+| 备用源 | `pl.shortdizilab.com` 的 master 列表有 Cloudflare 拦截，已排到备用位 |
+| 封面 | 9 个白名单 CDN 走站点图片代理（`/_next/image`），并还原 URL 里的 `&amp;` 转义 |
+| 稳定性 | 请求失败自动重试 3 次，缓解站点偶发抖动 |
+| 分类 | 站点只有英文内容，按 31 个 genre 分类组织 |
 
 ---
 
-## 二、安装（三步）
+## 二、安装
 
-### 第 1 步：把插件文件放到一个能被 App 访问的网址
+### 第 1 步：插件已托管
 
-DXPlay 的插件配置是一个 JSON，里面的 `api` 指向 JS 文件。**相对路径按配置文件的 URL 解析**，所以两个文件必须放在同一个可访问目录。推荐做法：
-
-本插件已托管在公开仓库 **https://github.com/bigbowl1/dxplay-dramaexpress**（main 分支），可直接使用以下 Raw 链接：
+插件已放在你的公开仓库 **https://github.com/bigbowl1/dxplay-dramaexpress**（main 分支），可直接使用以下 Raw 链接：
 
 ```
 配置文件：https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dxplay.json
-插件脚本：https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dramaexpress.js
+插件脚本：https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dramatip.js
 ```
 
-如需换成自己的托管，步骤是：
+> 注意：换成 DramaTip 后，配置里的 `api` 应指向 `dramatip.js`。如果想同时保留两个源，见下方「同时用两个源」。
 
-1. 新建一个公开仓库（例如 `dxplay-dramaexpress`）；
-2. 把本目录里的 **`dramaexpress.js`** 和 **`dxplay.json`** 两个文件上传到仓库根目录；
-3. 用 Raw 链接（或任意可直链静态托管）指向 `dxplay.json`。
-
-> 由于 `dxplay.json` 里写的是 `./dramaexpress.js`，而 DXPlay 会相对配置 URL 解析，你**不需要**改 JSON 内容；只要两个文件在同一目录即可。
->
-> 国内网络若 `raw.githubusercontent.com` 不稳定，可把两个文件放到任意可直链的静态托管（Cloudflare Pages、自建服务器、Gitee 等），保证 `.js` 返回 `Content-Type: text/javascript` 或 `application/javascript`。
-
-### 第 2 步：在 DXPlay 里导入配置
+### 第 2 步：在 DXPlay 里导入
 
 1. 打开 **DXPlay** → **设置**；
-2. 找到 **源管理 / 配置导入**（App 内 Import / 订阅管理入口）；
+2. 找到 **源管理 / 配置导入**；
 3. 选择 **从 URL 导入**，粘贴上面的 `dxplay.json` 地址；
-4. 确认导入后，源列表里会出现一个名为 **DramaExpress** 的源，`searchable=1`（可搜索）。
+4. 确认后源列表出现 **DramaTip**，`searchable=1`。
 
-> 如果导入的是「默认精选配置」而不是本配置，也不会有这个源——必须用本目录的 `dxplay.json`，或把它合并进你自己的配置（见下文）。
+### 第 3 步：同时用两个源（可选）
 
-### 第 3 步：合并进已有配置（可选）
-
-如果你已经在用官方精选配置，只需在 `sites` 数组里加一项即可，不影响原有源：
+如果想 DramaTip 和 DramaExpress 都保留（哪个能用用哪个），把配置改成：
 
 ```json
 {
-  "key": "dramaexpress",
-  "name": "DramaExpress",
-  "type": 3,
-  "api": "https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dramaexpress.js",
-  "searchable": 1,
-  "quickSearch": 0,
-  "filterable": 0,
-  "changeable": 0
+  "name": "DXPlay · Dramas",
+  "sites": [
+    {
+      "key": "dramatip",
+      "name": "DramaTip",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dramatip.js",
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 0
+    },
+    {
+      "key": "dramaexpress",
+      "name": "DramaExpress",
+      "type": 3,
+      "api": "https://raw.githubusercontent.com/bigbowl1/dxplay-dramaexpress/main/dramaexpress.js",
+      "searchable": 1,
+      "quickSearch": 0,
+      "filterable": 0,
+      "changeable": 0
+    }
+  ]
 }
 ```
 
-`key` 必须与插件 `init()` 收到的 `sourceKey` 一致，否则插件会报 `source-key-missing`——这里固定为 `dramaexpress`。
-
-> DXPlay 官方精选配置的导入地址是
-> `https://raw.githubusercontent.com/HomologyAgent/dxsrc/master/dxplay.json`，本插件格式与它完全一致（同样 `type: 3`、`catalog@1`），可以照上面的片段合并进去。
+`key` 必须与各插件 `init()` 收到的 `sourceKey` 一致（`dramatip` / `dramaexpress`），否则报 `source-key-missing`。
 
 ---
 
 ## 三、使用
 
-- **首页**：进入 DramaExpress 源 → 首页显示 24 部推荐剧 + 31 个分类。
-- **分类**：点分类进入剧库，每页 24 部，可翻页（站点有的分类有多页）。
-- **搜索**：在搜索框输入英文关键词，例如 `alpha`、`mermaid`、`revenge`、`CEO`。站点只有英文内容，**中文关键词搜不到**。搜索按剧名匹配，例如首页的《The Mermaid's Tear》用 `Mermaid` 可搜到；《Apex Academy》用 `Apex` 可搜到。
-- **播放**：点剧集 → 选集 → 播放。地址是播放时实时解析的，偶尔慢 1–3 秒属正常。
+- **首页**：进入 DramaTip 源 → 首页显示 24 部推荐剧 + 31 个分类。
+- **分类**：点分类进入剧库，每页 24 部，可翻页。
+- **搜索**：输入英文关键词，例如 `love`、`mermaid`、`revenge`、`CEO`。站点只有英文内容，**中文关键词搜不到**。
+- **播放**：点剧集 → 选集 → 播放。地址播放时实时从分集页解密获取，偶尔慢 1–3 秒属正常。
 
-### 31 个分类（按站点顺序）
+### 31 个分类
 
 ```
-Most Watched / Trending Now / New Releases / Romance & Sweet Love
-Revenge & Payback / Rise & Comeback / Hidden Identity / Second Chance & Rebirth
-Enemies to Lovers / Marriage & Love / CEO & Billionaire / Rich Family & Elite
-Strong Women / Family Drama / Modern Drama / Historical & Period
-Fantasy & Supernatural / Powerful Hero / Adored & Pampered / Anime
-Mafia / Regret & Too Late / Mystery & Suspense / Dark Romance
-Divorce & Remarriage / Reunion / Youth & Campus / Pregnancy & Babies
-Harem & Polyamory / System / BL & LGBTQ+
+Popular / Trending / New Releases / Romance / Revenge / CEO & Billionaire
+Rich Family / Enemies to Lovers / Marriage & Love / Second Chance / Hidden Identity
+Rise & Comeback / Strong Women / Family Drama / Modern Drama / Historical / Fantasy
+Powerful Hero / Dark Romance / Mafia / Mystery & Suspense / Divorce & Remarriage
+Reunion / Regret / Youth & Campus / Pregnancy & Babies / Harem & Polyamory
+System / Adored / Anime / BL & LGBTQ
 ```
 
 ---
@@ -115,44 +117,33 @@ Harem & Polyamory / System / BL & LGBTQ+
 
 | 现象 | 原因与处理 |
 |---|---|
-| 导入后源不显示 / 报「脚本加载失败」 | 检查 `.js` 的直链是否能在浏览器打开；确认返回的是纯文本 JS，不是 HTML 登录页 |
-| 报 `dramaexpress.source-key-missing` | 配置里的 `key` 不是 `dramaexpress`，改成一致 |
-| 报 `dramaexpress.gcm-unavailable` | DXPlay 版本过旧，不支持 `aesGcmDecrypt`，升级 App |
-| 报 `runtime.script-failed` / 详情页打不开 | 多为站点本身抖动（首页能开但搜索/系列页超时）。v1.0.3 起请求失败会自动重试 3 次；若仍失败说明站点当时确实不可用，稍后再试即可 |
-| 分类/搜索空白、报 `http-403` | 站点 Cloudflare 拦截。插件已带浏览器 UA，若仍被拦，多为出口 IP 被风控，换网络（4G / 非代理）后重试 |
-| 报 `json-invalid` | 站点临时返回维护页或验证页，稍后重试 |
-| 有剧集列表但点播放报 `no-play-url` | 播放 API 需要 `Referer`，已内置；若仍失败多为该集源站临时无片，换一集试试 |
-| 部分剧显示 `No poster`（无封面） | 站点封面分散在 20 多个 CDN。v1.0.2 起，对 9 个白名单 CDN 自动改走站点图片代理（`/_next/image`，由站点服务器取图转发），并还原 URL 里的 `&amp;` 转义；剩余少数域名（如 tiktokcdn、crazymaplestudios、yourwebnovel）站点代理不支持，仍直连——这类封面能否显示取决于你的网络能否访问该域名，**不影响剧集和播放** |
-| 播放卡顿 | m3u8 直连官方 CDN，跨境线路质量取决于你的网络；部分剧是 mp4 直链，一般更稳 |
-| 改了脚本没生效 | DXPlay 会缓存插件，删掉源重新导入，或等待缓存过期 |
+| 报 `runtime.script-failed` / `Request timed out` | 站点抖动。v1.0.0 已带请求重试 3 次；若仍失败说明站点当时确实不可用，稍后再试 |
+| 导入后源不显示 / 报「脚本加载失败」 | 检查 `.js` 直链是否能在浏览器打开；确认返回纯文本 JS 而非 HTML 登录页 |
+| 报 `dramatip.source-key-missing` | 配置里的 `key` 不是 `dramatip`，改成一致 |
+| 报 `dramatip.gcm-unavailable` | DXPlay 版本过旧，不支持 `aesGcmDecrypt`，升级 App |
+| 分类/搜索空白、报 `http-403` | 站点 Cloudflare 拦截。插件已带浏览器 UA，若仍被拦多为出口 IP 被风控，换网络（4G / 非代理）重试 |
+| 有剧集列表但点播放报 `no-play-url` | 多为该集源站临时无片，换一集试试 |
+| 部分剧显示 `No poster` | 少数封面域名（tiktokcdn 等）站点代理不支持且国内连不通，不影响剧集和播放 |
+| 改了脚本没生效 | DXPlay 会缓存插件，删掉源重新导入 |
 
 ---
 
-## 五、文件清单
-
-```
-dramaexpress-dxplay/
-├── dramaexpress.js     # 插件本体（catalog@1，单文件，无依赖）
-├── dxplay.json         # 最小导入配置（指向上面的 JS）
-└── README.md           # 本说明书
-```
-
----
-
-## 六、验证情况
+## 五、验证情况
 
 已在 Node 中模拟 DXPlay 宿主，用真实网络请求逐项实测通过：
 
 ```
-init ✓  home(31分类/24推荐) ✓  category(第1页/第3页) ✓
-search ✓  detail(54集/77集两部剧) ✓
-play(dramawave m3u8) ✓  play(netshort mp4) ✓
+init ✓  home(31分类/24推荐) ✓  category(翻页) ✓
+search ✓  detail(63集) ✓  play(m3u8 解密) ✓
 ```
 
 ---
 
-## 七、与小果影视模块的区别
+## 六、文件清单
 
-- 小果影视（guoapp）用的是私有模块 API（`categories/detail/resolveMedia`），本插件不能直接在小果影视里用。
-- 两者解析的是**同一个网站**，播放链路相同（AES-GCM 解密 + 直连），只是外壳协议不同。
-- 若你两个 App 都用，站点改版时两边都要同步更新。
+```
+dramatip-dxplay/
+├── dramatip.js     # 插件本体（catalog@1，单文件，无依赖）
+├── dxplay.json     # 最小导入配置
+└── README.md       # 本说明书
+```

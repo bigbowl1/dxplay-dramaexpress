@@ -1,11 +1,11 @@
 {
-  "name": "DXPlay · DramaExpress",
+  "name": "DXPlay · DramaTip",
   "sites": [
     {
-      "key": "dramaexpress",
-      "name": "DramaExpress",
+      "key": "dramatip",
+      "name": "DramaTip",
       "type": 3,
-      "api": "./dramaexpress.js",
+      "api": "./dramatip.js",
       "searchable": 1,
       "quickSearch": 0,
       "filterable": 0,
