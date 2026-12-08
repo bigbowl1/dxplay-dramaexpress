@@ -224,7 +224,7 @@
     id: 'org.dxsrc.jsm.dramatip',
     name: 'DramaTip',
     description: 'DramaTip 英文短剧（31 个分类、搜索、m3u8 直连播放）',
-    version: '1.0.0',
+    version: '1.0.1',
     protocol: 'catalog@1',
 
     async init(input) {
@@ -307,6 +307,9 @@
         });
       }
       if (!episodes.length) throw new Error('dramatip.no-episodes');
+      // 站点 SSR 把“最近观看”卡片放在列表前面，导致第 1 集链接出现在第 7 集之后。
+      // 这里按集数重新升序排列，保证 UI 展示 1,2,3...
+      episodes.sort((a, b) => Number(a.id) - Number(b.id));
 
       return {
         id,
